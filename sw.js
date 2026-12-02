@@ -13,6 +13,14 @@ async function save(item) {
 }
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+// Simple offline cache (also makes the app installable as a real app)
+const CACHE = 'pulse-v2', FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'badge.png'];
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).catch(() => {})));
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(fetch(e.request).then(r => { const cp = r.clone(); caches.open(CACHE).then(c => c.put(e.request, cp)); return r; })
+    .catch(() => caches.match(e.request)));
+});
 self.addEventListener('push', e => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch (_) { data = { title: 'Pulse', body: e.data ? e.data.text() : '' }; }
