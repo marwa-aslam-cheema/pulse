@@ -80,7 +80,7 @@ $('#share').onclick=async()=>{if(navigator.share)navigator.share({text:$('#code'
 $('#test').onclick=async()=>{if(Notification.permission!=='granted'){alert('Enable notifications first.');return}const r=await navigator.serviceWorker.ready;r.showNotification('Pulse',{body:'Test notification ✓ Reminders will look like this.',icon:'icon-192.png',badge:'badge.png'})};
 function loadInbox(){const q=indexedDB.open('pulse',1);q.onupgradeneeded=()=>q.result.createObjectStore('inbox',{keyPath:'id',autoIncrement:true});
  q.onsuccess=()=>{const t=q.result.transaction('inbox').objectStore('inbox').getAll();t.onsuccess=()=>{const a=t.result.sort((x,y)=>y.ts-x.ts).slice(0,30);
-  $('#inbox').innerHTML=a.length?a.map(i=>'<div class="item"><b>'+esc(i.title)+'</b><small>'+new Date(i.ts).toLocaleString()+'</small>'+(i.body?'<p>'+esc(i.body)+'</p>':'')+'</div>').join(''):'No reminders yet.'}}}}
+  $('#inbox').innerHTML=a.length?a.map(i=>'<div class="item"><b>'+esc(i.title)+'</b><small>'+new Date(i.ts).toLocaleString()+'</small>'+(i.body?'<p>'+esc(i.body)+'</p>':'')+'</div>').join(''):'No reminders yet.'}}}
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 if('serviceWorker'in navigator){reg().then(refreshCode);navigator.serviceWorker.addEventListener('message',loadInbox)}
 loadInbox();
