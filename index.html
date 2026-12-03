@@ -25,6 +25,10 @@
  .item b{color:var(--navy);display:block} .item small{color:#6b7280} .item p{margin:4px 0 0;font-size:13px;white-space:pre-line}
  .ios{background:#fff8e6;border:1px solid #f3d38b;border-radius:10px;padding:10px;font-size:13px;display:none}
  footer{text-align:center;font-size:11px;color:#9ca3af;padding:10px 0 24px}
+ input,select{width:100%;font-size:15px;border:1px solid #e5e7eb;border-radius:8px;padding:10px;margin:4px 0 8px;background:#fff;color:#1f2937}
+ label{font-size:12px;font-weight:600;color:#6b7280} .two{display:flex;gap:8px} .two>div{flex:1}
+ .seg{display:flex;gap:6px;margin:4px 0 8px} .seg button{flex:1;padding:10px} .msg{font-size:13px;margin-top:8px;min-height:18px}
+ .up{display:flex;align-items:center;gap:8px} .up .item{flex:1} .x{background:#fdecec;color:#b91c1c;padding:8px 12px}
 </style></head><body>
 <header><img src="icon-192.png" alt="" style="width:64px;border-radius:16px"><h1>Pulse</h1><p>Private reminders</p></header>
 <main>
@@ -44,6 +48,26 @@
   </div>
  </div>
 
+
+ <div class="card" id="sendcard">
+  <h2>Send a reminder</h2>
+  <div id="keybox">
+   <p class="muted">One time only: paste your send key. It stays on this phone only.</p>
+   <input id="key" type="password" placeholder="Send key" autocomplete="off">
+   <button class="pri" id="savekey">Save key</button>
+  </div>
+  <div id="form" style="display:none">
+   <label>Title</label><input id="t" placeholder="e.g. Sahara Bank call">
+   <label>To</label>
+   <div class="seg" id="to"><button class="sel" data-to="A">A</button><button class="sec" data-to="B">B</button><button class="sec" data-to="Both">Both</button></div>
+   <div class="two"><div><label>Date</label><input id="d" type="date"></div><div><label>Time</label><input id="tm" type="time"></div></div>
+   <label>Details (optional)</label><input id="det" placeholder="One line">
+   <div class="row"><button class="sec" id="now">Send now</button><button class="pri" id="sched" style="width:auto">Schedule</button></div>
+   <div class="msg" id="msg"></div>
+   <h2 style="margin-top:14px">Upcoming</h2><div id="upc" class="muted">Loading…</div>
+   <p style="text-align:right;margin:10px 0 0"><a href="#" id="forget" class="muted" style="font-size:11px">Remove key from this phone</a></p>
+  </div>
+ </div>
  <div class="card"><h2>Recent reminders</h2><div id="inbox" class="muted">No reminders yet.</div></div>
  <div class="card"><div class="row" style="margin:0"><button class="sec" id="test">Test notification on this phone</button></div></div>
 </main>
@@ -84,4 +108,33 @@ function loadInbox(){const q=indexedDB.open('pulse',1);q.onupgradeneeded=()=>q.r
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 if('serviceWorker'in navigator){reg().then(refreshCode);navigator.serviceWorker.addEventListener('message',loadInbox)}
 loadInbox();
+
+const HUB='https://api.github.com/repos/marwa-aslam-cheema/pulse-hub';
+let KEY=localStorage.getItem('k')||'', TO='A';
+const pad=n=>String(n).padStart(2,'0');
+function showSend(){ $('#keybox').style.display=KEY?'none':'block'; $('#form').style.display=KEY?'block':'none'; if(KEY) loadUp(); }
+async function api(path,opt={}){const r=await fetch(HUB+path,{...opt,headers:{Authorization:'Bearer '+KEY,Accept:'application/vnd.github+json','Content-Type':'application/json'}});
+ if(!r.ok) throw new Error(r.status===401||r.status===403||r.status===404?'The send key is not working. Remove it and paste a new one.':'Error '+r.status); return r.status===204?null:r.json()}
+$('#savekey').onclick=async()=>{KEY=$('#key').value.trim(); if(!KEY)return; try{await api('');localStorage.setItem('k',KEY);$('#key').value='';showSend()}catch(e){alert(e.message);KEY=''}};
+$('#forget').onclick=e=>{e.preventDefault();if(confirm('Remove the send key from this phone?')){localStorage.removeItem('k');KEY='';showSend()}};
+document.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>{TO=b.dataset.to;document.querySelectorAll('[data-to]').forEach(x=>x.className=x===b?'sel':'sec')});
+(function(){const n=new Date(Date.now()+30*60000);$('#d').value=n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate());$('#tm').value=pad(n.getHours())+':'+pad(n.getMinutes())})();
+async function create(now){
+ const t=$('#t').value.trim(); if(!t){$('#msg').textContent='Please write a title.';return}
+ const det=$('#det').value.trim(), d=$('#d').value, tm=$('#tm').value;
+ if(!now&&(!d||!tm)){$('#msg').textContent='Please pick a date and time.';return}
+ let body=now?'':'### Date\n\n'+d+'\n\n### Time\n\n'+tm+'\n\n'; body+='### To\n\n'+TO+'\n\n### Details\n\n'+(det||'_No response_');
+ $('#msg').textContent='Sending…';
+ try{await api('/issues',{method:'POST',body:JSON.stringify({title:t,body,labels:now?['reminder','now']:['reminder']})});
+  $('#msg').textContent=now?'✓ Sent. It arrives in about 1 minute.':'✓ Scheduled for '+d+' '+tm+'.'; $('#t').value='';$('#det').value=''; setTimeout(loadUp,1500)}
+ catch(e){$('#msg').textContent=e.message}
+}
+$('#now').onclick=()=>create(true); $('#sched').onclick=()=>create(false);
+function fld(b,k){const m=new RegExp('### '+k+'\\s+([^#]*)').exec(b||'');return m?m[1].trim():''}
+async function loadUp(){try{const a=await api('/issues?state=open&labels=reminder&per_page=50');
+ const L=a.filter(i=>!i.pull_request).map(i=>({n:i.number,t:i.title,w:(fld(i.body,'Date')+' '+fld(i.body,'Time')).trim(),to:fld(i.body,'To')})).sort((x,y)=>x.w<y.w?-1:1);
+ $('#upc').innerHTML=L.length?L.map(i=>'<div class="up"><div class="item"><b>'+esc(i.t)+'</b><small>'+esc(i.w||'now')+' · '+esc(i.to||'A')+'</small></div><button class="x" data-c="'+i.n+'">✕</button></div>').join(''):'Nothing scheduled.';
+ document.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{if(!confirm('Cancel this reminder?'))return;await api('/issues/'+b.dataset.c,{method:'PATCH',body:JSON.stringify({state:'closed',state_reason:'not_planned'})});loadUp()});
+}catch(e){$('#upc').textContent=e.message}}
+showSend();
 </script></body></html>
